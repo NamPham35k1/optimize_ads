@@ -62,7 +62,7 @@ export class ConditionMatcher {
       const effectiveMinSpend = rule.minSpend > 0 ? rule.minSpend : rule.thresholdValue;
 
       if (metrics.messagingConversations === 0) {
-        if (spend >= effectiveMinSpend) {
+        if (effectiveMinSpend > 0 && spend >= effectiveMinSpend) {
           return {
             conditionMet: true,
             currentValue: spend,
@@ -92,6 +92,42 @@ export class ConditionMatcher {
 
     // Case 2: Cost Per Messaging Conversation
     if (rule.metricType === 'COST_PER_MESSAGING') {
+      const isUpperBoundCheck =
+        rule.operator === 'GREATER_THAN' || rule.operator === 'GREATER_THAN_OR_EQUAL';
+
+      // When there are 0 messages, check spend against minSpend (if set) or thresholdValue
+      // so campaigns that burn budget with 0 messages still get auto-paused.
+      if (metrics.messagingConversations === 0) {
+        if (isUpperBoundCheck) {
+          const zeroMsgSpendThreshold = rule.minSpend > 0 ? rule.minSpend : rule.thresholdValue;
+          if (zeroMsgSpendThreshold > 0 && metrics.spend >= zeroMsgSpendThreshold) {
+            return {
+              conditionMet: true,
+              currentValue: metrics.spend,
+              thresholdValue: zeroMsgSpendThreshold,
+              isSufficientData: true,
+              reason: `Đã chi tiêu ${metrics.spend.toLocaleString('vi-VN')} đ nhưng chưa có tin nhắn nào (vượt ngưỡng ${zeroMsgSpendThreshold.toLocaleString('vi-VN')} đ)`,
+            };
+          }
+
+          return {
+            conditionMet: false,
+            currentValue: metrics.spend,
+            thresholdValue: zeroMsgSpendThreshold,
+            isSufficientData: false,
+            reason: `Chưa có tin nhắn nào và chi tiêu (${metrics.spend.toLocaleString('vi-VN')} đ) chưa đạt ngưỡng ${zeroMsgSpendThreshold.toLocaleString('vi-VN')} đ để tự động tắt.`,
+          };
+        }
+
+        return {
+          conditionMet: false,
+          currentValue: 0,
+          thresholdValue: rule.thresholdValue,
+          isSufficientData: false,
+          reason: `Chưa đủ dữ liệu tối thiểu: Chưa có tin nhắn nào (0/${rule.minResults}) để tính chi phí mỗi tin nhắn.`,
+        };
+      }
+
       // Must have at least minResults messages before evaluating average cost!
       if (metrics.messagingConversations < rule.minResults) {
         return {

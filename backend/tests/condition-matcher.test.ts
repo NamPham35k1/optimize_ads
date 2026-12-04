@@ -107,4 +107,94 @@ describe('ConditionMatcher Unit Tests', () => {
     expect(result.conditionMet).toBe(false);
     expect(result.isSufficientData).toBe(false);
   });
+
+  it('triggers COST_PER_MESSAGING violation when 0 messages and spend >= thresholdValue', () => {
+    const zeroMsgHighSpend: ResolvedMetrics = {
+      ...baseMetrics,
+      messagingConversations: 0,
+      costPerMessaging: 0,
+      spend: 100000,
+      isZeroResults: true,
+    };
+
+    const result = ConditionMatcher.evaluate(
+      {
+        metricType: 'COST_PER_MESSAGING',
+        operator: 'GREATER_THAN',
+        thresholdValue: 100000,
+        minResults: 3,
+        minSpend: 0,
+      },
+      zeroMsgHighSpend
+    );
+
+    expect(result.conditionMet).toBe(true);
+    expect(result.currentValue).toBe(100000);
+    expect(result.thresholdValue).toBe(100000);
+    expect(result.isSufficientData).toBe(true);
+    expect(result.reason).toContain('chưa có tin nhắn nào');
+  });
+
+  it('respects minSpend for COST_PER_MESSAGING when 0 messages and minSpend is explicitly set', () => {
+    const zeroMsgSpend: ResolvedMetrics = {
+      ...baseMetrics,
+      messagingConversations: 0,
+      costPerMessaging: 0,
+      spend: 80000,
+      isZeroResults: true,
+    };
+
+    const belowMinSpend = ConditionMatcher.evaluate(
+      {
+        metricType: 'COST_PER_MESSAGING',
+        operator: 'GREATER_THAN',
+        thresholdValue: 50000,
+        minResults: 3,
+        minSpend: 100000,
+      },
+      zeroMsgSpend
+    );
+
+    expect(belowMinSpend.conditionMet).toBe(false);
+    expect(belowMinSpend.isSufficientData).toBe(false);
+
+    const aboveMinSpend = ConditionMatcher.evaluate(
+      {
+        metricType: 'COST_PER_MESSAGING',
+        operator: 'GREATER_THAN',
+        thresholdValue: 50000,
+        minResults: 3,
+        minSpend: 100000,
+      },
+      { ...zeroMsgSpend, spend: 120000 }
+    );
+
+    expect(aboveMinSpend.conditionMet).toBe(true);
+    expect(aboveMinSpend.currentValue).toBe(120000);
+    expect(aboveMinSpend.thresholdValue).toBe(100000);
+  });
+
+  it('does NOT trigger COST_PER_MESSAGING for 0 messages when operator is LESS_THAN', () => {
+    const zeroMsgHighSpend: ResolvedMetrics = {
+      ...baseMetrics,
+      messagingConversations: 0,
+      costPerMessaging: 0,
+      spend: 150000,
+      isZeroResults: true,
+    };
+
+    const result = ConditionMatcher.evaluate(
+      {
+        metricType: 'COST_PER_MESSAGING',
+        operator: 'LESS_THAN',
+        thresholdValue: 50000,
+        minResults: 0,
+        minSpend: 0,
+      },
+      zeroMsgHighSpend
+    );
+
+    expect(result.conditionMet).toBe(false);
+    expect(result.isSufficientData).toBe(false);
+  });
 });
