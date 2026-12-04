@@ -261,7 +261,8 @@ export const AccountsView: React.FC<Props> = ({
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {/* Connect Modal */}
       {showConnectModal && (
