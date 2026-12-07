@@ -197,4 +197,67 @@ describe('ConditionMatcher Unit Tests', () => {
     expect(result.conditionMet).toBe(false);
     expect(result.isSufficientData).toBe(false);
   });
+
+  it('triggers COST_PER_MESSAGING hard budget cap (minSpend) regardless of message count', () => {
+    // Campaign has 5 messages with low CPA (24k), but total spend (120k) exceeded minSpend cap (100k)
+    const overBudgetWithMessages: ResolvedMetrics = {
+      ...baseMetrics,
+      messagingConversations: 5,
+      costPerMessaging: 24000,
+      spend: 120000,
+      isZeroResults: false,
+    };
+
+    const result = ConditionMatcher.evaluate(
+      {
+        metricType: 'COST_PER_MESSAGING',
+        operator: 'GREATER_THAN',
+        thresholdValue: 50000,
+        minResults: 3,
+        minSpend: 100000,
+      },
+      overBudgetWithMessages
+    );
+
+    expect(result.conditionMet).toBe(true);
+    expect(result.currentValue).toBe(120000);
+    expect(result.thresholdValue).toBe(100000);
+    expect(result.isSufficientData).toBe(true);
+  });
+
+  it('triggers TOTAL_SPEND violation regardless of whether campaign has messages or not', () => {
+    const zeroMsgOverBudget: ResolvedMetrics = {
+      ...baseMetrics,
+      messagingConversations: 0,
+      costPerMessaging: 0,
+      spend: 105000,
+      impressions: 20,
+      hasSufficientData: false,
+      isZeroResults: true,
+    };
+
+    const withMsgOverBudget: ResolvedMetrics = {
+      ...baseMetrics,
+      messagingConversations: 4,
+      costPerMessaging: 26250,
+      spend: 105000,
+      isZeroResults: false,
+    };
+
+    const rule = {
+      metricType: 'TOTAL_SPEND',
+      operator: 'GREATER_THAN_OR_EQUAL',
+      thresholdValue: 100000,
+      minResults: 0,
+      minSpend: 0,
+    };
+
+    const resZero = ConditionMatcher.evaluate(rule, zeroMsgOverBudget);
+    expect(resZero.conditionMet).toBe(true);
+    expect(resZero.isSufficientData).toBe(true);
+
+    const resWithMsg = ConditionMatcher.evaluate(rule, withMsgOverBudget);
+    expect(resWithMsg.conditionMet).toBe(true);
+    expect(resWithMsg.isSufficientData).toBe(true);
+  });
 });

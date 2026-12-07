@@ -292,17 +292,29 @@ export const RuleBuilderView: React.FC<Props> = ({
                       <span>
                         {rule.metricType === 'COST_PER_MESSAGING'
                           ? 'Chi phí / Tin Nhắn'
+                          : rule.metricType === 'TOTAL_SPEND'
+                          ? 'Tổng Chi Tiêu / Ngân Sách'
+                          : rule.metricType === 'SPEND_WITHOUT_MESSAGES'
+                          ? 'Chi tiêu khi 0 tin nhắn'
                           : rule.metricType}{' '}
                         {rule.operator === 'GREATER_THAN'
                           ? '>'
                           : rule.operator === 'GREATER_THAN_OR_EQUAL'
                           ? '>='
-                          : '<'}{' '}
+                          : rule.operator === 'LESS_THAN'
+                          ? '<'
+                          : '<='}{' '}
                         <strong>{rule.thresholdValue.toLocaleString('vi-VN')} {rule.currency}</strong>
-                        {rule.minResults > 0 && ` (Tối thiểu ≥ ${rule.minResults} tin nhắn)`}
+                        {rule.metricType === 'COST_PER_MESSAGING' &&
+                          rule.minResults > 0 &&
+                          ` (Tối thiểu ≥ ${rule.minResults} tin nhắn)`}
                         {rule.metricType === 'COST_PER_MESSAGING' &&
                           (rule.operator === 'GREATER_THAN' || rule.operator === 'GREATER_THAN_OR_EQUAL') &&
-                          ` • Hoặc 0 tin nhắn & chi tiêu ≥ ${(rule.minSpend > 0 ? rule.minSpend : rule.thresholdValue).toLocaleString('vi-VN')} ${rule.currency}`}
+                          (rule.minSpend > 0
+                            ? ` • Hoặc tổng chi tiêu ≥ ${rule.minSpend.toLocaleString('vi-VN')} ${rule.currency} (bất kể có tin nhắn hay không)`
+                            : ` • Hoặc 0 tin nhắn & chi tiêu ≥ ${rule.thresholdValue.toLocaleString('vi-VN')} ${rule.currency}`)}
+                        {rule.metricType === 'TOTAL_SPEND' &&
+                          ' (Tắt bất kể có tin nhắn hay không)'}
                         {rule.metricType === 'SPEND_WITHOUT_MESSAGES' &&
                           ` (Chi tiêu ≥ ${(rule.minSpend > 0 ? rule.minSpend : rule.thresholdValue).toLocaleString('vi-VN')} ${rule.currency} khi 0 tin nhắn)`}
                         {' • '}
@@ -564,10 +576,18 @@ export const RuleBuilderView: React.FC<Props> = ({
                   <label className="font-semibold text-slate-300 block mb-1">Chỉ Số Giám Sát</label>
                   <select
                     value={metricType}
-                    onChange={(e) => setMetricType(e.target.value)}
+                    onChange={(e) => {
+                      const nextMetric = e.target.value;
+                      setMetricType(nextMetric);
+                      if (nextMetric === 'TOTAL_SPEND') {
+                        setOperator('GREATER_THAN_OR_EQUAL');
+                        setMinResults(0);
+                      }
+                    }}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none"
                   >
                     <option value="COST_PER_MESSAGING">Chi phí / Tin Nhắn (CPA)</option>
+                    <option value="TOTAL_SPEND">Tổng Chi Tiêu / Ngân Sách (Tắt bất kể có mess hay không)</option>
                     <option value="SPEND_WITHOUT_MESSAGES">Chi tiêu khi 0 tin nhắn</option>
                     <option value="ADS_COST_REVENUE_PERCENT">Chi phí Ads / Doanh thu Pancake (%)</option>
                     <option value="CPM">CPM (Chi phí 1000 lượt hiển thị)</option>
@@ -619,10 +639,10 @@ export const RuleBuilderView: React.FC<Props> = ({
                 </div>
                 <div>
                   <label className="font-semibold text-slate-300 block mb-0.5">
-                    Ngưỡng Chi Tiêu Tối Thiểu Cho 0 Tin Nhắn
+                    Giới Hạn Ngân Sách / Chi Tiêu Tối Đa ({currency})
                   </label>
                   <p className="text-[10px] text-slate-500 mb-1">
-                    Tự tắt nếu 0 tin nhắn và chi tiêu đạt mức này (để 0 sẽ dùng luôn Ngưỡng ở trên)
+                    Nếu đặt &gt; 0: chi tiêu đạt mức này sẽ tự tắt ngay bất kể có tin nhắn hay không (để 0 chỉ tắt khi 0 tin nhắn đạt Ngưỡng trên)
                   </p>
                   <input
                     type="number"

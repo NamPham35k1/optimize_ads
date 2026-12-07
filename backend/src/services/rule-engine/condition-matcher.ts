@@ -95,6 +95,18 @@ export class ConditionMatcher {
       const isUpperBoundCheck =
         rule.operator === 'GREATER_THAN' || rule.operator === 'GREATER_THAN_OR_EQUAL';
 
+      // Hard budget/spend cap: if minSpend is explicitly configured (> 0), pause as soon as
+      // spend reaches minSpend regardless of whether the campaign has messages or not.
+      if (isUpperBoundCheck && rule.minSpend > 0 && metrics.spend >= rule.minSpend) {
+        return {
+          conditionMet: true,
+          currentValue: metrics.spend,
+          thresholdValue: rule.minSpend,
+          isSufficientData: true,
+          reason: `Đã chi tiêu ${metrics.spend.toLocaleString('vi-VN')} đ, vượt giới hạn ngân sách đặt ra ${rule.minSpend.toLocaleString('vi-VN')} đ (${metrics.messagingConversations} tin nhắn)`,
+        };
+      }
+
       // When there are 0 messages, check spend against minSpend (if set) or thresholdValue
       // so campaigns that burn budget with 0 messages still get auto-paused.
       if (metrics.messagingConversations === 0) {
@@ -148,6 +160,24 @@ export class ConditionMatcher {
         reason: isViolating
           ? `Chi phí mỗi tin nhắn (${metrics.costPerMessaging.toLocaleString('vi-VN')} đ) ${symbol} ngưỡng ${rule.thresholdValue.toLocaleString('vi-VN')} đ (Đã có ${metrics.messagingConversations} tin nhắn)`
           : `Chi phí mỗi tin nhắn (${metrics.costPerMessaging.toLocaleString('vi-VN')} đ) nằm trong ngưỡng an toàn ${symbol} ${rule.thresholdValue.toLocaleString('vi-VN')} đ`,
+      };
+    }
+
+    // Case 3: Total Spend / Target Budget Cap (triggers regardless of messages)
+    if (rule.metricType === 'TOTAL_SPEND') {
+      const spend = metrics.spend;
+      const effectiveThreshold = rule.thresholdValue > 0 ? rule.thresholdValue : rule.minSpend;
+      const isViolating =
+        effectiveThreshold > 0 && this.compare(spend, rule.operator, effectiveThreshold);
+
+      return {
+        conditionMet: isViolating,
+        currentValue: spend,
+        thresholdValue: effectiveThreshold,
+        isSufficientData: true,
+        reason: isViolating
+          ? `Tổng chi tiêu (${spend.toLocaleString('vi-VN')} đ) ${symbol} ngân sách đặt ra (${effectiveThreshold.toLocaleString('vi-VN')} đ) — ${metrics.messagingConversations} tin nhắn`
+          : `Tổng chi tiêu (${spend.toLocaleString('vi-VN')} đ) chưa vượt ngân sách đặt ra (${effectiveThreshold.toLocaleString('vi-VN')} đ) — ${metrics.messagingConversations} tin nhắn`,
       };
     }
 
