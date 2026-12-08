@@ -310,9 +310,7 @@ export const RuleBuilderView: React.FC<Props> = ({
                           ` (Tối thiểu ≥ ${rule.minResults} tin nhắn)`}
                         {rule.metricType === 'COST_PER_MESSAGING' &&
                           (rule.operator === 'GREATER_THAN' || rule.operator === 'GREATER_THAN_OR_EQUAL') &&
-                          (rule.minSpend > 0
-                            ? ` • Hoặc tổng chi tiêu ≥ ${rule.minSpend.toLocaleString('vi-VN')} ${rule.currency} (bất kể có tin nhắn hay không)`
-                            : ` • Hoặc 0 tin nhắn & chi tiêu ≥ ${rule.thresholdValue.toLocaleString('vi-VN')} ${rule.currency}`)}
+                          ` • Hoặc 0 tin nhắn & chi tiêu ≥ ${(rule.minSpend > 0 ? rule.minSpend : rule.thresholdValue).toLocaleString('vi-VN')} ${rule.currency}`}
                         {rule.metricType === 'TOTAL_SPEND' &&
                           ' (Tắt bất kể có tin nhắn hay không)'}
                         {rule.metricType === 'SPEND_WITHOUT_MESSAGES' &&
@@ -639,10 +637,10 @@ export const RuleBuilderView: React.FC<Props> = ({
                 </div>
                 <div>
                   <label className="font-semibold text-slate-300 block mb-0.5">
-                    Giới Hạn Ngân Sách / Chi Tiêu Tối Đa ({currency})
+                    Ngưỡng Chi Tiêu Cho 0 Tin Nhắn ({currency})
                   </label>
                   <p className="text-[10px] text-slate-500 mb-1">
-                    Nếu đặt &gt; 0: chi tiêu đạt mức này sẽ tự tắt ngay bất kể có tin nhắn hay không (để 0 chỉ tắt khi 0 tin nhắn đạt Ngưỡng trên)
+                    Nếu 0 tin nhắn và chi tiêu đạt mức này sẽ tự tắt (để 0 sẽ dùng Ngưỡng trên). Camp đã có tin nhắn rẻ sẽ không bị tắt bởi ô này.
                   </p>
                   <input
                     type="number"

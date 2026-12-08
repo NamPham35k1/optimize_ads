@@ -198,9 +198,10 @@ describe('ConditionMatcher Unit Tests', () => {
     expect(result.isSufficientData).toBe(false);
   });
 
-  it('triggers COST_PER_MESSAGING hard budget cap (minSpend) regardless of message count', () => {
-    // Campaign has 5 messages with low CPA (24k), but total spend (120k) exceeded minSpend cap (100k)
-    const overBudgetWithMessages: ResolvedMetrics = {
+  it('does NOT pause COST_PER_MESSAGING campaign with good CPA even when spend exceeds minSpend', () => {
+    // Campaign has 5 messages with low CPA (24k <= 50k), total spend (120k) >= minSpend (100k)
+    // Must NOT be paused because minSpend only applies to 0-message safeguard on CPA rules
+    const goodCpaHighSpend: ResolvedMetrics = {
       ...baseMetrics,
       messagingConversations: 5,
       costPerMessaging: 24000,
@@ -216,12 +217,11 @@ describe('ConditionMatcher Unit Tests', () => {
         minResults: 3,
         minSpend: 100000,
       },
-      overBudgetWithMessages
+      goodCpaHighSpend
     );
 
-    expect(result.conditionMet).toBe(true);
-    expect(result.currentValue).toBe(120000);
-    expect(result.thresholdValue).toBe(100000);
+    expect(result.conditionMet).toBe(false);
+    expect(result.currentValue).toBe(24000);
     expect(result.isSufficientData).toBe(true);
   });
 

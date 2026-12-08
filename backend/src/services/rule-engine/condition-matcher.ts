@@ -95,20 +95,9 @@ export class ConditionMatcher {
       const isUpperBoundCheck =
         rule.operator === 'GREATER_THAN' || rule.operator === 'GREATER_THAN_OR_EQUAL';
 
-      // Hard budget/spend cap: if minSpend is explicitly configured (> 0), pause as soon as
-      // spend reaches minSpend regardless of whether the campaign has messages or not.
-      if (isUpperBoundCheck && rule.minSpend > 0 && metrics.spend >= rule.minSpend) {
-        return {
-          conditionMet: true,
-          currentValue: metrics.spend,
-          thresholdValue: rule.minSpend,
-          isSufficientData: true,
-          reason: `Đã chi tiêu ${metrics.spend.toLocaleString('vi-VN')} đ, vượt giới hạn ngân sách đặt ra ${rule.minSpend.toLocaleString('vi-VN')} đ (${metrics.messagingConversations} tin nhắn)`,
-        };
-      }
-
       // When there are 0 messages, check spend against minSpend (if set) or thresholdValue
       // so campaigns that burn budget with 0 messages still get auto-paused.
+      // Campaigns that already have messages are evaluated strictly by costPerMessaging (CPA).
       if (metrics.messagingConversations === 0) {
         if (isUpperBoundCheck) {
           const zeroMsgSpendThreshold = rule.minSpend > 0 ? rule.minSpend : rule.thresholdValue;
