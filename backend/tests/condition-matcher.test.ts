@@ -260,4 +260,85 @@ describe('ConditionMatcher Unit Tests', () => {
     expect(resWithMsg.conditionMet).toBe(true);
     expect(resWithMsg.isSufficientData).toBe(true);
   });
+
+  it('never triggers on empty start-of-day data (0 spend, 0 impressions) even for LESS_THAN rules like CTR < 1', () => {
+    const emptyDayMetrics: ResolvedMetrics = {
+      spend: 0,
+      impressions: 0,
+      clicks: 0,
+      cpm: 0,
+      cpc: 0,
+      ctr: 0,
+      messagingConversations: 0,
+      costPerMessaging: 0,
+      leads: 0,
+      purchases: 0,
+      isZeroResults: true,
+      hasSufficientData: false,
+    };
+
+    const ctrRes = ConditionMatcher.evaluate(
+      {
+        metricType: 'CTR',
+        operator: 'LESS_THAN',
+        thresholdValue: 1,
+        minResults: 0,
+        minSpend: 0,
+      },
+      emptyDayMetrics
+    );
+    expect(ctrRes.conditionMet).toBe(false);
+    expect(ctrRes.isSufficientData).toBe(false);
+
+    const spendRes = ConditionMatcher.evaluate(
+      {
+        metricType: 'TOTAL_SPEND',
+        operator: 'LESS_THAN',
+        thresholdValue: 100000,
+        minResults: 0,
+        minSpend: 0,
+      },
+      emptyDayMetrics
+    );
+    expect(spendRes.conditionMet).toBe(false);
+    expect(spendRes.isSufficientData).toBe(false);
+  });
+
+  it('does NOT trigger CTR/CPM/CPC rules when impressions are too low (hasSufficientData = false)', () => {
+    const earlyMorningMetrics: ResolvedMetrics = {
+      ...baseMetrics,
+      spend: 1200,
+      impressions: 20,
+      clicks: 0,
+      ctr: 0,
+      cpm: 60000,
+      hasSufficientData: false,
+    };
+
+    const ctrRes = ConditionMatcher.evaluate(
+      {
+        metricType: 'CTR',
+        operator: 'LESS_THAN',
+        thresholdValue: 1,
+        minResults: 0,
+        minSpend: 0,
+      },
+      earlyMorningMetrics
+    );
+    expect(ctrRes.conditionMet).toBe(false);
+    expect(ctrRes.isSufficientData).toBe(false);
+
+    const cpmRes = ConditionMatcher.evaluate(
+      {
+        metricType: 'CPM',
+        operator: 'GREATER_THAN',
+        thresholdValue: 50000,
+        minResults: 0,
+        minSpend: 0,
+      },
+      earlyMorningMetrics
+    );
+    expect(cpmRes.conditionMet).toBe(false);
+    expect(cpmRes.isSufficientData).toBe(false);
+  });
 });

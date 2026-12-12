@@ -77,8 +77,7 @@ export class RuleEvaluator {
       console.warn(`[RuleEvaluator] Bulk insights failed, falling back to per-entity insights: ${bulkErr.message}`);
     }
 
-    let consecutiveViolations = rule.currentConsecutiveViolations;
-    let anyActiveViolationPending = false;
+    let maxPendingConsecutive = 0;
     let anyEntityViolated = false;
 
     for (const entity of targetEntities) {
@@ -128,13 +127,35 @@ export class RuleEvaluator {
         metrics
       );
 
-      let entityConsecutive = consecutiveViolations;
+      // Track consecutive violations independently per entity (not shared across all entities)
+      const lastEntityEval = await prisma.ruleEvaluation.findFirst({
+        where: {
+          ruleId: rule.id,
+          entityId: entity.id,
+        },
+        orderBy: { evaluationTime: 'desc' },
+        select: {
+          conditionMet: true,
+          consecutiveCount: true,
+          actionTaken: true,
+        },
+      });
+
+      const prevEntityConsecutive =
+        lastEntityEval &&
+        lastEntityEval.conditionMet &&
+        lastEntityEval.actionTaken !== 'PAUSED' &&
+        lastEntityEval.actionTaken !== 'SKIPPED'
+          ? lastEntityEval.consecutiveCount
+          : 0;
+
+      let entityConsecutive = 0;
       let willTrigger = false;
       let actionResult: ActionResult | undefined = undefined;
 
       if (matchResult.conditionMet) {
         anyEntityViolated = true;
-        entityConsecutive += 1;
+        entityConsecutive = prevEntityConsecutive + 1;
         if (entityConsecutive >= rule.consecutiveViolationsRequired) {
           willTrigger = true;
           // Execute action (either dry run or real pause)
@@ -151,10 +172,10 @@ export class RuleEvaluator {
           }
           // If entity was not actually paused (e.g. Dry Run or Notify Only), keep counting
           if (!actionResult || (actionResult.actionTaken !== 'PAUSED' && actionResult.actionTaken !== 'SKIPPED')) {
-            anyActiveViolationPending = true;
+            maxPendingConsecutive = Math.max(maxPendingConsecutive, entityConsecutive);
           }
         } else {
-          anyActiveViolationPending = true;
+          maxPendingConsecutive = Math.max(maxPendingConsecutive, entityConsecutive);
         }
       } else {
         // Reset consecutive count if condition is not met
@@ -207,7 +228,7 @@ export class RuleEvaluator {
     await prisma.careRule.update({
       where: { id: rule.id },
       data: {
-        currentConsecutiveViolations: anyActiveViolationPending ? consecutiveViolations + 1 : 0,
+        currentConsecutiveViolations: maxPendingConsecutive,
         lastCheckedAt: new Date(),
         lastViolatedAt: anyEntityViolated ? new Date() : rule.lastViolatedAt,
       },

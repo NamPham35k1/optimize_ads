@@ -56,6 +56,25 @@ export class ConditionMatcher {
   public static evaluate(rule: ConditionRuleConfig, metrics: ResolvedMetrics): MatchResult {
     const symbol = this.getOperatorSymbol(rule.operator);
 
+    // Global Start-of-Day / No-Data Safeguard:
+    // At 00:00 (new day reset) or before an entity starts delivering, Meta returns empty insights
+    // (spend = 0, impressions = 0, clicks = 0). Never trigger a violation on empty data!
+    if (
+      metrics.spend <= 0 &&
+      metrics.impressions <= 0 &&
+      metrics.clicks <= 0 &&
+      metrics.messagingConversations <= 0
+    ) {
+      return {
+        conditionMet: false,
+        currentValue: 0,
+        thresholdValue: rule.thresholdValue,
+        isSufficientData: false,
+        reason:
+          'Chưa có dữ liệu chi tiêu/hiển thị trong kỳ báo cáo (đầu ngày mới hoặc chưa phân phối). Bỏ qua để tránh tắt nhầm.',
+      };
+    }
+
     // Case 1: Special rule for High Spend with Zero Messages
     if (rule.metricType === 'SPEND_WITHOUT_MESSAGES') {
       const spend = metrics.spend;
@@ -170,9 +189,18 @@ export class ConditionMatcher {
       };
     }
 
-    // Case 3: Pancake POS Ads Cost / Revenue % (Tỷ lệ Chi phí Ads / Doanh thu)
+    // Case 4: Pancake POS Ads Cost / Revenue % (Tỷ lệ Chi phí Ads / Doanh thu)
     if (rule.metricType === 'ADS_COST_REVENUE_PERCENT') {
-      const costPercent = metrics.costRevenuePercent ?? 0;
+      if (metrics.costRevenuePercent === undefined || metrics.costRevenuePercent === null) {
+        return {
+          conditionMet: false,
+          currentValue: 0,
+          thresholdValue: rule.thresholdValue,
+          isSufficientData: false,
+          reason: 'Chưa có dữ liệu tỷ lệ Chi phí Ads / Doanh thu từ Pancake để đánh giá.',
+        };
+      }
+      const costPercent = metrics.costRevenuePercent;
       const isViolating = this.compare(costPercent, rule.operator, rule.thresholdValue);
       return {
         conditionMet: isViolating,
@@ -185,15 +213,27 @@ export class ConditionMatcher {
       };
     }
 
-    // Case 4: Other standard metrics (CPM, CPC, CTR, TOTAL_SPEND)
+    // Case 5: Other standard metrics (CPM, CPC, CTR)
+    // Require sufficient delivery data (impressions > 50 and spend/clicks > 0) so early-morning
+    // 0-click / low-impression noise (e.g. CTR = 0% at 00:05) never pauses campaigns!
     const currentValue = MetricResolver.extractValueByMetricType(metrics, rule.metricType);
+    if (!metrics.hasSufficientData) {
+      return {
+        conditionMet: false,
+        currentValue,
+        thresholdValue: rule.thresholdValue,
+        isSufficientData: false,
+        reason: `Chưa đủ dữ liệu tối thiểu để đánh giá ${rule.metricType} (mới có ${metrics.impressions} lượt hiển thị, chi tiêu ${metrics.spend.toLocaleString('vi-VN')} đ). Bỏ qua để tránh tắt nhầm đầu ngày.`,
+      };
+    }
+
     const isViolating = this.compare(currentValue, rule.operator, rule.thresholdValue);
 
     return {
       conditionMet: isViolating,
       currentValue,
       thresholdValue: rule.thresholdValue,
-      isSufficientData: metrics.hasSufficientData,
+      isSufficientData: true,
       reason: isViolating
         ? `Chỉ số ${rule.metricType} (${currentValue}) ${symbol} ngưỡng ${rule.thresholdValue}`
         : `Chỉ số ${rule.metricType} (${currentValue}) trong giới hạn an toàn`,
